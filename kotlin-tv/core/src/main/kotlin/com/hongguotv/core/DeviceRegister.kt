@@ -196,7 +196,10 @@ object DeviceRegister {
     ): Map<String, String> =
         linkedMapOf(
             "User-Agent" to
-                (device["user_agent"]?.takeIf { it.isNotBlank() } ?: VendorConstants.APP_UA),
+                // 与注册体内的 7.4.7.32 对齐（UA 不进签名明文，改前缀不影响签名）；
+                // Cronet/Quic 标识来自官方 7.4.7.32 反编译。
+                (device["user_agent"]?.takeIf { it.isNotBlank() }
+                    ?: "com.phoenix.read/74732 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:8d40f833 2026-03-03 QuicVersion:21ac1950 2025-11-18)"),
             "Content-Type" to CONTENT_TYPE,
             "log-encode-type" to "gzip",
             "x-ss-dp" to "8662",

@@ -34,9 +34,9 @@ internal class VolumeGainAudioProcessor(
         }
     }
 
-    // 只在支持的 PCM 编码上激活；一旦激活便恒定，这样播放中改增益不会因错过 configure 而失效。
-    override fun isActive(): Boolean =
-        encoding == C.ENCODING_PCM_16BIT || encoding == C.ENCODING_PCM_FLOAT
+    // 只在支持的 PCM 编码上激活（onConfigure 对其它编码返回 NOT_SET，super.isActive 据此判定）；
+    // 一旦激活便恒定，这样播放中改增益不会因错过 configure 而失效。
+    override fun isActive(): Boolean = super.isActive()
 
     override fun queueInput(inputBuffer: ByteBuffer) {
         val position = inputBuffer.position()
