@@ -24,8 +24,9 @@ internal fun playbackRenderers(
     context: Context,
     diagnostics: PlaybackDiagnostics? = null,
     videoDecoderMode: () -> VideoDecoderMode,
+    volumeGain: () -> Float = { 1f },
 ): DefaultRenderersFactory =
-    PlaybackRenderers(context, diagnostics, videoDecoderMode)
+    PlaybackRenderers(context, diagnostics, videoDecoderMode, volumeGain)
         .setEnableDecoderFallback(true)
         .setExtensionRendererMode(
             audioExtensionRendererMode(Build.VERSION.SDK_INT, BuildConfig.LEGACY_AUDIO)
@@ -124,6 +125,7 @@ private class PlaybackRenderers(
     context: Context,
     private val diagnostics: PlaybackDiagnostics?,
     private val videoDecoderMode: () -> VideoDecoderMode,
+    private val volumeGain: () -> Float,
 ) : DefaultRenderersFactory(context) {
     override fun buildVideoRenderers(
         context: Context,
@@ -157,6 +159,13 @@ private class PlaybackRenderers(
         )
     }
 
+    /**
+     * Media3 默认链是「静音跳过 + Sonic 变速」。音量增强放在最前，两者都保留：
+     * 增益先作用于原始 PCM，变速与静音跳过仍按原顺序处理。
+     */
+    private fun audioProcessorChain(): DefaultAudioSink.DefaultAudioProcessorChain =
+        DefaultAudioSink.DefaultAudioProcessorChain(VolumeGainAudioProcessor(volumeGain))
+
     /** Keep PCM available to AudioFlinger through brief playback-thread stalls on Android 5. */
     override fun buildAudioSink(
         context: Context,
@@ -164,11 +173,16 @@ private class PlaybackRenderers(
         enableAudioTrackPlaybackParams: Boolean,
     ): AudioSink? {
         if (Build.VERSION.SDK_INT > 22) {
-            return super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)
+            return DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(enableFloatOutput)
+                .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                .setAudioProcessorChain(audioProcessorChain())
+                .build()
         }
         return DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+            .setAudioProcessorChain(audioProcessorChain())
             .setAudioTrackBufferSizeProvider(
                 DefaultAudioTrackBufferSizeProvider.Builder().setMinPcmBufferDurationUs(650_000).build()
             )

@@ -115,6 +115,16 @@ class Library(context: Context) {
             viewing = viewing.copy(clockMode = value.coerceIn(0, 2))
             put("clockMode", viewing.clockMode)
         }
+    /** PCM 音量增强档位；设置后立即对现有播放器生效，无需重建。 */
+    var volumeBoost: Int
+        get() = viewing.volumeBoost
+        set(value) {
+            val next = VolumeBoost.normalize(value)
+            if (next != viewing.volumeBoost) {
+                viewing = viewing.copy(volumeBoost = next)
+                put("volumeBoost", next)
+            }
+        }
     fun initialTab() = viewing.initialTab()
 
     private val homes = mutableMapOf<ContentType, CatalogPage>()

@@ -2,6 +2,7 @@
 package com.hongguotv.nativeapp
 
 import com.hongguotv.core.PlaybackRouteTag
+import com.hongguotv.core.VolumeBoost
 
 internal enum class VideoDecoderMode(val label: String) {
     AUTOMATIC("硬解优先（自动回退）"),
@@ -21,6 +22,7 @@ internal data class ViewingPreferences(
     val playbackRoute: PlaybackRouteTag = PlaybackRouteTag.AUTO,
     val seriesAutoplay: Boolean = false,
     val showNetworkSpeed: Boolean = false,
+    val volumeBoost: Int = VolumeBoost.DEFAULT,
 ) {
     fun initialTab(): Int = startupPage
     companion object {
@@ -42,6 +44,8 @@ internal data class ViewingPreferences(
                 route,
                 values["seriesAutoplay"] as? Boolean ?: false,
                 values["showNetworkSpeed"] as? Boolean ?: false,
+                (values["volumeBoost"] as? Number)?.toInt()?.let(VolumeBoost::fromStored)
+                    ?: VolumeBoost.DEFAULT,
             )
         }
     }

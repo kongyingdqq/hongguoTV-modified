@@ -1200,7 +1200,8 @@ class MainActivity : Activity() {
                         qualityRecovery = qualityRecovery,
                         autoQualityDowngrade = library.autoQualityDowngrade,
                     ),
-                    Media3TrialPlayback(this, library.playbackSpeed, library.frameMode, decoderRecovery) { library.videoDecoderMode },
+                    Media3TrialPlayback(this, library.playbackSpeed, library.frameMode, decoderRecovery,
+                        { library.videoDecoderMode }, { VolumeBoost.gain(library.volumeBoost) }),
                     autoPreview = library.homeAutoplay,
                     autoQualityDowngrade = library.autoQualityDowngrade,
                     decoderMode = ::decoderMode,
@@ -2481,6 +2482,9 @@ class MainActivity : Activity() {
                     content.addView(text("关闭后保持所选清晰度；片源不足时使用最高可用档，播放失败时可手动切换清晰度或解码方式。", 14f, muted))
                     lateinit var speed: TextView
                     speed = setting("默认倍速  ·  ${PlaybackSpeed.label(library.playbackSpeed)}") { showSpeedPicker(speed, false) }
+                    lateinit var boost: TextView
+                    boost = setting("音量增强  ·  ${VolumeBoost.label(library.volumeBoost)}") { showVolumeBoostPicker(boost, false) }
+                    content.addView(text("短剧片源响度偏低时，调高可增大声音；100% 为原声。部分电视需同时把系统媒体音量调满。", 14f, muted))
                     lateinit var danmaku: TextView
                     danmaku = setting("弹幕设置") { social.settings(danmaku) }
                     lateinit var frame: TextView
@@ -3810,6 +3814,7 @@ class MainActivity : Activity() {
 
     private fun playbackAudioInfo(): String = (playerDiagnostics?.audioInfo(player?.audioFormat,
         player?.currentTracks?.isTypeSelected(C.TRACK_TYPE_AUDIO) == true, player?.volume) ?: "音轨 尚未初始化") +
+        "\n音量增强 ${VolumeBoost.label(library.volumeBoost)}" +
         "\n" + systemMediaVolumeInfo(this)
 
     /**
@@ -3915,7 +3920,9 @@ class MainActivity : Activity() {
                         .setTargetBufferBytes(12 * 1024 * 1024)
                         .build()
                 val diagnostics = PlaybackDiagnostics("player")
-                val renderers = playbackRenderers(this, diagnostics) { decoderMode(detail?.episodes?.getOrNull(episodeIndex)) }
+                val renderers = playbackRenderers(this, diagnostics,
+                    { decoderMode(detail?.episodes?.getOrNull(episodeIndex)) },
+                    { VolumeBoost.gain(library.volumeBoost) })
                 ExoPlayer.Builder(this, renderers).setLoadControl(load).build().also {
                     // stop() between episodes can flush a compatible codec instead of resetting it.
                     // The player is always released on leaving playback or entering the background.
@@ -5063,6 +5070,7 @@ class MainActivity : Activity() {
             "自动降低清晰度 ${if (library.autoQualityDowngrade) "开启" else "关闭"}",
             "播放方向 ${if (library.portraitPlayback) "竖屏" else "横屏"}",
             "显示网速 ${if (library.showNetworkSpeed) "开启" else "关闭"}",
+            "音量增强 ${VolumeBoost.label(library.volumeBoost)}",
         ), anchor, { choice ->
             main.post {
                 if (screen == "player" && anchor.isAttachedToWindow) when (choice) {
@@ -5085,6 +5093,7 @@ class MainActivity : Activity() {
                         updatePlaybackNetworkSpeed(android.os.SystemClock.elapsedRealtime())
                         showPlaybackSettings(anchor)
                     }
+                    13 -> showVolumeBoostPicker(anchor, true)
                     9 -> {
                         val format = if (playbackReady) player?.videoFormat else null
                         val decoder = if (playbackReady) playerDiagnostics?.videoDecoder else null
@@ -5189,6 +5198,36 @@ class MainActivity : Activity() {
                 anchor.text = (if (inPlayer) "倍速 " else "默认倍速  ·  ") + PlaybackSpeed.label(library.playbackSpeed)
             if (inPlayer) { updatePlaybackText(); showHud() }
         }, selected = speeds.indexOf(library.playbackSpeed))
+    }
+
+    /**
+     * 音量增强档位。增益在 PCM 处理器里实时读取，改完立即生效、不重建播放器。
+     * 提供「恢复原声」快捷项，避免在电视遥控器上一档档往回调。
+     */
+    private fun showVolumeBoostPicker(anchor: TextView, inPlayer: Boolean) {
+        val options = VolumeBoost.options
+        tvTools.choose(
+            title = "音量增强",
+            labels = options.map(VolumeBoost::label),
+            anchor = anchor,
+            onChoice = { index ->
+                library.volumeBoost = options[index]
+                if (anchor.tag != "playback-settings")
+                    anchor.text = (if (inPlayer) "音量增强 " else "音量增强  ·  ") +
+                        VolumeBoost.label(library.volumeBoost)
+                if (inPlayer) { updatePlaybackText(); showHud() }
+            },
+            selected = options.indexOf(library.volumeBoost),
+            extra = if (library.volumeBoost != VolumeBoost.DEFAULT) "恢复原声 100%" else null,
+            onExtra = {
+                library.volumeBoost = VolumeBoost.DEFAULT
+                if (anchor.tag != "playback-settings")
+                    anchor.text = (if (inPlayer) "音量增强 " else "音量增强  ·  ") +
+                        VolumeBoost.label(library.volumeBoost)
+                if (inPlayer) { updatePlaybackText(); showHud() }
+            },
+            onBack = if (inPlayer) ({ showPlaybackSettings(anchor) }) else null,
+        )
     }
 
     private fun showQualityPicker(anchor: TextView, inPlayer: Boolean) {
