@@ -3181,6 +3181,9 @@ class MainActivity : Activity() {
                     background = rounded(Color.argb(150, 11, 15, 21))
                     isFocusable = false
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    maxWidth = dp(420)
                     visibility = View.GONE
                 }.also { addView(it, lp(-2, -2)) }
                 playbackClock = TextClock(this@MainActivity).apply {
@@ -4647,9 +4650,13 @@ class MainActivity : Activity() {
         playbackClock?.visibility = if (screen == "player" && library.clockMode != 0 &&
             (library.clockMode == 2 || hud.visibility == View.VISIBLE)) View.VISIBLE else View.GONE
         playbackEpisodeBadge?.let { badge ->
-            val total = detail?.episodes?.size ?: 0
+            val data = detail
+            val total = data?.episodes?.size ?: 0
             if (screen == "player" && total > 0) {
-                val label = "${episodeIndex + 1}/$total"
+                val title = data?.series?.title?.trim().orEmpty()
+                val label =
+                    if (title.isEmpty()) "${episodeIndex + 1}/$total"
+                    else "$title · ${episodeIndex + 1}/$total"
                 if (badge.text != label) badge.text = label
                 badge.visibility = View.VISIBLE
             } else {
