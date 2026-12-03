@@ -2,8 +2,11 @@
 package com.hongguotv.core
 
 internal object VendorConstants {
+    // Cronet/Quic 标识对齐官方 7.4.7.32（反编译 com.ttnet.org.chromium.net.impl.q0）。
+    // 注意：UA 不进入 x-medusa / x-argus 签名明文，所以只替换网络标识、保留本接口
+    // 自己的版本号前缀——版本号与 sbox/hashTable/field21 强耦合，不能跟着改。
     const val VIDEO_UA =
-        "com.phoenix.read/71332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)"
+        "com.phoenix.read/71332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:8d40f833 2026-03-03 QuicVersion:21ac1950 2025-11-18)"
     const val APP_UA =
         "com.phoenix.read/72232 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)"
 

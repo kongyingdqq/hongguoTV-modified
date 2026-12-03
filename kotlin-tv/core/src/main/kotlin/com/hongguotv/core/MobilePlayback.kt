@@ -68,7 +68,10 @@ internal object MobilePlayback {
         val signed = signing.sign(url.toString(), ByteArray(0), device)
         RequestScope.ensureActive()
         return Request.Builder().url(signed.url).get()
-            .header("User-Agent", "com.phoenix.read/73932 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:04657795 2026-01-23 QuicVersion:c67e9834 2025-09-08)")
+            // UA 必须与上面的 74732 请求上下文一致，并使用官方 7.4.7.32 的 Cronet/Quic
+            // 标识（见反编译 com.ttnet.org.chromium.net.impl.q0）；旧快照里的 73932 +
+            // 04657795/c67e9834 会让这条 GET 被识别成不同版本的客户端。
+            .header("User-Agent", "com.phoenix.read/74732 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:8d40f833 2026-03-03 QuicVersion:21ac1950 2025-11-18)")
             .header("Accept", "application/json; charset=utf-8")
             .header("Accept-Language", "zh-CN,zh;q=0.9")
             .apply {

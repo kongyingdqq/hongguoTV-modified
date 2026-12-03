@@ -46,8 +46,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
  *    `x-medusa`，query 里也没有 `ts` / `_rticket`。带上签名头反而会被判异常客户端。
  */
 object DeviceRegister {
-    /** 注册接口的域名。`is.snssdk.com` 与 `log5-applog-lf` 等价，抓包里两个都在用。 */
-    private const val HOST = "https://log5-applog-lf.fqnovel.com"
+    /**
+     * 注册接口的域名。对照官方 7.4.7.32 客户端 `com.ss.android.common.applog.UrlConfig.CHINA`，
+     * `mDeviceRegisterUrl` 只有 `https://log.snssdk.com/service/2/device_register/`；
+     * `log5-applog-lf.fqnovel.com` 是早期抓包里的等价入口（实测返回一致），此处以官方实现为准。
+     */
+    private const val HOST = "https://log.snssdk.com"
     private const val PATH = "/service/2/device_register/"
     private const val CONTENT_TYPE = "application/octet-stream;tt-data=a"
     private const val QUERY =
@@ -112,14 +116,17 @@ object DeviceRegister {
             "header",
             org.json.JSONObject().apply {
                 put("display_name", "红果免费短剧")
-                put("update_version_code", 73932)
-                put("manifest_version_code", 73932)
-                put("app_version_minor", "7.3.9.32")
+                // 对齐官方 7.4.7.32（version_code 74732）。旧值 73932 / 7.3.9.32 属于
+                // 2026-10 的抓包快照，与播放签名已经使用的 74732 请求上下文不一致，
+                // 会让服务端把注册身份识别成另一个老版本客户端。
+                put("update_version_code", 74732)
+                put("manifest_version_code", 74732)
+                put("app_version_minor", "7.4.7.32")
                 put("aid", 8662)
                 put("channel", value("channel", "69310258a"))
                 put("package", "com.phoenix.read")
-                put("app_version", "7.3.9.32")
-                put("version_code", 73932)
+                put("app_version", "7.4.7.32")
+                put("version_code", 74732)
                 put("sdk_version", "3.7.0-rc.34-fanqie-xiaoshuo")
                 put("sdk_target_version", 29)
                 put("git_hash", "3a88f4e")
