@@ -243,6 +243,7 @@ class PlaybackQueueTest {
     @Test
     fun menuOpensSingleRowWithoutPausingAndClockModesRemainIndependent() =
         fixture { activity, fake, library, _ ->
+            library.clockMode = 1 // 固定为"操作时显示"，与下方各模式断言解耦（全局默认已改为始终显示）
             val hud = LinearLayout(activity).apply { visibility = android.view.View.GONE }
             val controls = LinearLayout(activity)
             val clock = android.widget.TextClock(activity)
@@ -270,6 +271,19 @@ class PlaybackQueueTest {
             library.clockMode = 0
             invoke(activity, "updateClock")
             assertEquals(android.view.View.GONE, clock.visibility)
+            // 集数徽标：独立于时钟模式，播放器内始终显示"当前/总集数"
+            val badge = TextView(activity)
+            set(activity, "playbackEpisodeBadge", badge)
+            set(activity, "detail", Detail(Series("1", "徽标测试"), listOf("e1", "e2", "e3")))
+            invoke(activity, "updateClock")
+            assertEquals(android.view.View.VISIBLE, badge.visibility)
+            assertEquals("1/3", badge.text.toString())
+            set(activity, "episodeIndex", 2)
+            invoke(activity, "updateClock")
+            assertEquals("3/3", badge.text.toString())
+            set(activity, "screen", "catalog")
+            invoke(activity, "updateClock")
+            assertEquals(android.view.View.GONE, badge.visibility)
         }
 
     @Test
