@@ -59,8 +59,11 @@ class MobilePlaybackTest {
                 assertArrayEquals(signedBody, Buffer().apply { request.body!!.writeTo(this) }.readByteArray())
                 val body = JSONObject(GZIPInputStream(signedBody.inputStream()).reader().readText())
                 assertEquals("123", body.getString("video_id"))
-                assertEquals(4, body.getInt("device_level"))
-                assertEquals(1024, body.getInt("video_platform"))
+                // 官方 7.4.7.32 反编译：device_level 枚举值域 1=Low / 2=Middle / 3=High，
+                // 旧值 4 越界（服务端无法映射，可能按低档设备处理）。
+                assertEquals(3, body.getInt("device_level"))
+                // 官方 VideoPlatformType 枚举值域 0~7（7=Mixed 聚合源），旧值 1024 越界。
+                assertEquals(7, body.getInt("video_platform"))
                 assertEquals(4, body.getInt("source"))
                 assertFalse(body.has("mixed_video_id_map"))
                 JSONObject().put("code", 0)
