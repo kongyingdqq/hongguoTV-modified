@@ -596,7 +596,10 @@ class MainActivity : Activity() {
             }
         }
     private val hideHud = Runnable {
-        if (screen == "player" && player?.isPlaying == true && !playerControlsOpen() && !playerModalOpen() && !waitingForFirstFrame && root.hasWindowFocus())
+        // 超时自动隐藏覆盖暂停/菜单面板状态：报错与恢复中需要保留诊断 UI，弹窗等模态由玩家主动关闭。
+        if (screen == "player" && !waitingForFirstFrame && !playError && !recoveryDisplayActive &&
+            !playerModalOpen() && root.hasWindowFocus()
+        )
             hidePlaybackOverlay()
     }
     private val seekRunnable = Runnable {
@@ -4688,7 +4691,8 @@ class MainActivity : Activity() {
         updateClock()
         updatePlaybackText()
         main.removeCallbacks(hideHud)
-        if (player?.isPlaying == true && !playerControlsOpen() && !playerModalOpen()) main.postDelayed(hideHud, 4500)
+        // 暂停或菜单面板打开时同样安排超时隐藏：面板交互经 dispatchKeyEvent 反复调用本方法续期。
+        if (!playerModalOpen() && !playError) main.postDelayed(hideHud, 4500)
     }
 
     private fun updatePlaybackText() {
