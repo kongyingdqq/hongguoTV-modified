@@ -153,6 +153,41 @@ class SignerTest {
     }
 
     @Test
+    fun explicitUserAgentOverridesTheBodyBranchDefaults() {
+        val ts = 1760000000
+        val body = """{"x":1}""".toByteArray()
+        // 带 body 默认挂 VIDEO_UA(71332)；显式传入 ua(73932) 时必须原样使用（UA 不进签名明文）。
+        val request =
+            playbackSigner(ts)
+                .sign("https://api5-normal-sinfonlinea.fqnovel.com/reading/user/info/v1/", VendorConstants.device, body)
+        assertEquals(VendorConstants.VIDEO_UA, request.headers["User-Agent"])
+        val overridden =
+            playbackSigner(ts)
+                .sign(
+                    "https://api5-normal-sinfonlinea.fqnovel.com/reading/user/info/v1/",
+                    VendorConstants.device,
+                    body,
+                    userAgent = VendorConstants.ua("73932"),
+                )
+        assertEquals(VendorConstants.ua("73932"), overridden.headers["User-Agent"])
+        // 签名族不受 UA 覆盖影响：签名头仍然齐备（x-medusa 含随机数，不做跨实例值比较）。
+        assertNotNull(overridden.headers["x-gorgon"])
+        assertNotNull(overridden.headers["x-argus"])
+        assertNotNull(overridden.headers["x-medusa"])
+        assertEquals(request.headers["x-khronos"], overridden.headers["x-khronos"])
+        // signPlayback 同样支持显式 UA 覆盖。
+        val playback =
+            playbackSigner(ts)
+                .signPlayback(
+                    "https://api5-normal-sinfonlinea.fqnovel.com/novel/player/multi_video_model/v1/",
+                    VendorConstants.device,
+                    body,
+                    userAgent = VendorConstants.ua("73932"),
+                )
+        assertEquals(VendorConstants.ua("73932"), playback.headers["User-Agent"])
+    }
+
+    @Test
     fun medusaEmbedsProvidedPlaybackIdentity() {
         val url = "https://api5-normal-sinfonlineb.fqnovel.com/x/?a=1"
         val body = "payload".toByteArray()

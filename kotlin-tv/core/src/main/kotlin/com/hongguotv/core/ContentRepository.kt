@@ -295,7 +295,14 @@ constructor(
             "version_name" to "7.3.9.32",
         )
         val signed = identity.signer(clock, profile)
-            .signPlayback(base, profile + extra, body, now = clock())
+            .signPlayback(
+                base,
+                profile + extra,
+                body,
+                now = clock(),
+                // 签名 profile 是 73932，旧默认 UA 却是 PLAYER_UA(71532)；对齐消除矛盾。
+                userAgent = VendorConstants.ua("73932"),
+            )
         return signedRequest(signed.url, signed).apply {
             if (identity.cookie.isNotBlank()) header("Cookie", identity.cookie)
         }

@@ -140,7 +140,14 @@ class CloudAccountClient(private val http: OkHttpClient) {
             else body
         val signed =
             Signer(device = device)
-                .sign("https://api5-normal-sinfonlinea.fqnovel.com$path", device + params, wireBody)
+                .sign(
+                    "https://api5-normal-sinfonlinea.fqnovel.com$path",
+                    device + params,
+                    wireBody,
+                    // 带 body 的快照签名内是 73932，旧默认 UA 却挂 71332（7.1.3.32），
+                    // 官方客户端 UA 版本恒等于请求上下文版本号，这里对齐消除矛盾。
+                    userAgent = if (body != null) VendorConstants.ua("73932") else null,
+                )
         val request = Request.Builder().url(signed.url).header("Cookie", credentials.cookie)
         signed.headers.forEach { (k, v) -> request.header(k, v) }
         if (wireBody != null)
