@@ -68,7 +68,7 @@ class TvSocial(
                 if (
                     p != null &&
                         next != null &&
-                        prefs.getBoolean("enabled", true) &&
+                        prefs.getBoolean("enabled", false) &&
                         !loading &&
                         p.duration in 1..86400000 &&
                         p.currentPosition < p.duration &&
@@ -260,8 +260,8 @@ class TvSocial(
             body.addView(content)
             return content
         }
-        option({ "弹幕：${if(prefs.getBoolean("enabled",true)) "开" else "关"}" }) {
-            prefs.edit().putBoolean("enabled", !prefs.getBoolean("enabled", true)).apply()
+        option({ "弹幕：${if(prefs.getBoolean("enabled", false)) "开" else "关"}" }) {
+            prefs.edit().putBoolean("enabled", !prefs.getBoolean("enabled", false)).apply()
         }
         cycle(DanmakuArea.entries, { DanmakuArea.fromPreference(prefs.getString("area", null)) },
             { "显示区域：${it.label}" }) {
@@ -590,7 +590,7 @@ class TvSocial(
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val p = player() ?: return
-            if (!active || scheduled.isEmpty() || !prefs.getBoolean("enabled", true)) return
+            if (!active || scheduled.isEmpty() || !prefs.getBoolean("enabled", false)) return
             val now = p.currentPosition
             val first = DanmakuLayout.firstStartingAfter(scheduled, now - travelMs)
             val end = DanmakuLayout.firstStartingAfter(scheduled, now)

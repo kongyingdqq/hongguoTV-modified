@@ -297,8 +297,8 @@ class TvUsabilityTest {
             danmaku.performClick()
             val dialog = ShadowDialog.getLatestDialog()
             val options = texts(dialog.window!!.decorView)
-            options.single { it.text == "弹幕：开" }.performClick()
-            assertFalse(activity.getSharedPreferences("social", 0).getBoolean("enabled", true))
+            options.single { it.text == "弹幕：关" }.performClick() // 默认已关闭，点击切换为开
+            assertTrue(activity.getSharedPreferences("social", 0).getBoolean("enabled", false))
             options.single { it.text == "关闭" }.performClick()
             ShadowLooper.idleMainLooper()
             assertTrue(danmaku.hasFocus())

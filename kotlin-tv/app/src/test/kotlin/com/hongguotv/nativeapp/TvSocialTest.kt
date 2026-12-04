@@ -284,8 +284,8 @@ class TvSocialTest {
             social.settings(anchor)
             val d = ShadowDialog.getLatestDialog()
             val buttons = views(d.window!!.decorView)
-            buttons.first { it.text.toString().startsWith("弹幕：") }.performClick()
-            assertFalse(a.getSharedPreferences("social", 0).getBoolean("enabled", true))
+            buttons.first { it.text.toString().startsWith("弹幕：") }.performClick() // 默认关闭，点击切换为开
+            assertTrue(a.getSharedPreferences("social", 0).getBoolean("enabled", false))
             buttons.first { it.text.toString().startsWith("字号：") }.performClick()
             assertEquals(26, a.getSharedPreferences("social", 0).getInt("font", 24))
             social.foreground(false)
