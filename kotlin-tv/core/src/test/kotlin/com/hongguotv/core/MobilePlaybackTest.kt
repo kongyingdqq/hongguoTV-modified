@@ -62,8 +62,10 @@ class MobilePlaybackTest {
                 // 官方 7.4.7.32 反编译：device_level 枚举值域 1=Low / 2=Middle / 3=High，
                 // 旧值 4 越界（服务端无法映射，可能按低档设备处理）。
                 assertEquals(3, body.getInt("device_level"))
-                // 官方 VideoPlatformType 枚举值域 0~7（7=Mixed 聚合源），旧值 1024 越界。
-                assertEquals(7, body.getInt("video_platform"))
+                // 官方 7.4.7.32 反编译：主链 video_platform = VideoPlatformType.Outer = 3
+                // （seriessdk 枚举 Unknown=0/Douyin=1/Ugc=2/Outer=3/Xigua=4/Chameleon=5/Mixed=1024，
+                // 旧值 7 是 xianning 命名空间 Mixed，在官方使用的 seriessdk 模型中非法）。
+                assertEquals(3, body.getInt("video_platform"))
                 assertEquals(4, body.getInt("source"))
                 assertFalse(body.has("mixed_video_id_map"))
                 JSONObject().put("code", 0)

@@ -111,7 +111,7 @@ internal object MobilePlayback {
         val payload = if (currentApp) JSONObject()
             .put("video_id", id).put("video_id_type", 0).put("device_level", 3)
             .put("need_all_video_definition", true).put("need_mp4_align", false)
-            .put("use_os_player", false).put("video_platform", 7)
+            .put("use_os_player", false).put("video_platform", 3)
             .put("source", 4).put("from_video_id", "")
             .put("screen_width_px", "1920")
         else JSONObject("""{"biz_param":{"detail_page_version":0,"device_level":1,"disable_digg_stat":false,"disable_video_relate_book":false,"need_all_video_definition":true,"need_mp4_align":false,"use_os_player":false,"use_server_dns":false,"video_platform":1024},"mixed_video_id_map":{"1004":["$id"]},"dr_scene":"player"}""")
