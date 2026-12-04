@@ -48,7 +48,12 @@ class MainActivity : Activity() {
     private val muted get() = TvStyle.muted
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newFixedThreadPool(3)
-    private val repository = ContentRepository(playbackSession = PlaybackDeviceSession.shared)
+    private val repository =
+        ContentRepository(
+            playbackSession = PlaybackDeviceSession.shared,
+            // cloudAccount 在 onCreate 才创建，用 lambda 延迟取值；登录后播放请求随官方行为携带同源 Cookie。
+            playbackCookie = { if (this::cloudAccount.isInitialized) cloudAccount.playbackCookie() else null },
+        )
     private val phoneCatalog by lazy {
         PhoneControlCatalog(library, cloudAccount) { series, progress ->
             // Save while the old detail still identifies the playing episode.
@@ -3205,6 +3210,8 @@ class MainActivity : Activity() {
                 }.also { addView(it, lp(-2, -2)) }
             }.also { status ->
                 root.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+                // 弹幕区顶部避让：量出状态列（集数徽标+时钟）实际高度并留出间距。
+                status.post { social.overlayTopInsetPx = status.height + dp(12) }
             }
             hud =
                 column().apply {
@@ -5029,7 +5036,13 @@ class MainActivity : Activity() {
         lateinit var speed: TextView
         speed = item(primary, "倍速 ${PlaybackSpeed.label(library.playbackSpeed)}", "speed") { showSpeedPicker(speed) }
         lateinit var qualityButton: TextView
-        qualityButton = item(primary, "清晰度 ${library.maxQuality}P", "quality") { showQualityPicker(qualityButton, true) }
+        qualityButton =
+            item(
+                primary,
+                // 显示实际播放档位；服务器降档（如仅 720P）时同时给出设置上限，避免误导。
+                "清晰度 ${currentRendition?.quality?.takeIf { it != library.maxQuality }?.let { "${it}P · 上限 ${library.maxQuality}P" } ?: "${library.maxQuality}P"}",
+                "quality",
+            ) { showQualityPicker(qualityButton, true) }
         lateinit var danmaku: TextView
         danmaku = item(secondary, "弹幕设置", "danmaku") { social.settings(danmaku) }
         lateinit var comments: TextView

@@ -203,8 +203,23 @@ class MobilePlaybackTest {
         }
     }
 
-    @Test fun videoTabSignsTheFinalEpisodeQueryWithEmptyBytesAndHonorsCancellation() {
-        val request = MobilePlayback.videoTabRequest("123", device, "example.test", 1000,
+    @Test fun playbackRequestsCarryLoginCookieOnlyWhenProvided() {
+        val cookie = "sessionid=abc123; sessionid_ss=abc123"
+        // video_tab GET：传入 cookie 时附带，缺省（匿名游客）不带。
+        val signed = MobilePlayback.videoTabRequest("123", device, "example.test", 1000,
+            MobilePlaybackSigner { url, _, _ -> MobileSignedRequest(url, emptyMap()) }, cookie = cookie).build()
+        assertEquals(cookie, signed.header("Cookie"))
+        val anonymous = MobilePlayback.videoTabRequest("123", device, "example.test", 1000,
+            MobilePlaybackSigner { url, _, _ -> MobileSignedRequest(url, emptyMap()) }).build()
+        assertNull(anonymous.header("Cookie"))
+        // 播放主通道 POST：同样随登录态附带。
+        var seen: String? = null
+        MobilePlayback.ladder("123", device, http(model()) { seen = it.header("Cookie") },
+            MobilePlaybackSigner { url, _, _ -> MobileSignedRequest(url, emptyMap()) }, 1000, cookie = cookie)
+        assertEquals(cookie, seen)
+    }
+
+    @Test fun videoTabSignsTheFinalEpisodeQueryWithEmptyBytesAndHonorsCancellation() {        val request = MobilePlayback.videoTabRequest("123", device, "example.test", 1000,
             MobilePlaybackSigner { url, bytes, identity ->
                 assertTrue(bytes.isEmpty())
                 assertEquals(device, identity)

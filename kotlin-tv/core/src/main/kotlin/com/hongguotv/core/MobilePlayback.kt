@@ -55,7 +55,7 @@ internal object MobilePlayback {
      * Wire profile verified against hongguo-drama 92df757 and hongguo-tv 9e7386f.
      */
     fun videoTabRequest(id: String, device: Map<String, String>, host: String, now: Long,
-                        signing: MobilePlaybackSigner = signer): Request.Builder {
+                        signing: MobilePlaybackSigner = signer, cookie: String? = null): Request.Builder {
         require(id.matches(Regex("[0-9]{1,30}")))
         RequestScope.ensureActive()
         val values = query(device, signing.currentAppProtocol) + linkedMapOf(
@@ -68,6 +68,8 @@ internal object MobilePlayback {
         val signed = signing.sign(url.toString(), ByteArray(0), device)
         RequestScope.ensureActive()
         return Request.Builder().url(signed.url).get()
+            // 登录态同源 Cookie（见 ladder 内说明）。
+            .apply { if (!cookie.isNullOrBlank()) header("Cookie", cookie) }
             // UA 必须与上面的 74732 请求上下文一致，并使用官方 7.4.7.32 的 Cronet/Quic
             // 标识（见反编译 com.ttnet.org.chromium.net.impl.q0）；旧快照里的 73932 +
             // 04657795/c67e9834 会让这条 GET 被识别成不同版本的客户端。
@@ -91,6 +93,7 @@ internal object MobilePlayback {
         now: Long,
         host: String? = null,
         acceptable: (Rendition) -> Boolean = { true },
+        cookie: String? = null,
     ): StreamLadder {
         require(id.matches(Regex("[0-9]{1,30}")))
         RequestScope.ensureActive()
@@ -120,6 +123,9 @@ internal object MobilePlayback {
                 "com.phoenix.read/73932 (Linux; U; Android 12; zh_CN_#Hans; PGT-AN10; Build/V417IR;tt-ok/3.12.13.20)")
             .header("Accept", "application/json").header("Content-Encoding", "gzip")
             .header("x-ss-stub", MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02X".format(it) })
+            // 官方 App 经 TTNet 对 *.fqnovel.com/*.snssdk.com 自动附加登录 Cookie（sessionid 等），
+            // 未登录请求被服务端按游客降档下发清晰度；登录后随请求带上同源 Cookie 对齐该行为。
+            .apply { if (!cookie.isNullOrBlank()) header("Cookie", cookie) }
         val signed = signer.sign(url.toString(), bytes, device)
         request.url(signed.url)
         signed.headers.forEach { (k,v) -> request.header(k,v) }

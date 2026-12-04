@@ -88,6 +88,9 @@ class TvSocial(
         updateOverlayRows()
     }
 
+    /** 播放器右上角状态列（集数徽标+时钟）的实际高度，弹幕顶部避让用；0 表示未知（维持旧基线）。 */
+    var overlayTopInsetPx: Int = 0
+
     fun foreground(value: Boolean) {
         active = value
         main.removeCallbacks(tick)
@@ -557,7 +560,8 @@ class TvSocial(
             lineHeightPx = maxOf(textHeightPx, (textSizePx * lineHeightTenths + 9) / 10)
             region = DanmakuArea.fromPreference(prefs.getString("area", null)).region(
                 viewHeightPx = height,
-                topInsetPx = minOf(dp(65), height / 8),
+                // 基线 65dp 之外再加上右上角状态列（徽标+时钟）实测高度，避免弹幕飘过时钟/集数。
+                topInsetPx = minOf(dp(65) + overlayTopInsetPx, height / 6),
                 bottomInsetPx = minOf(dp(44), height / 8),
                 textHeightPx = textHeightPx,
             )
