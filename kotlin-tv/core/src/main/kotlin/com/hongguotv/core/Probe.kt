@@ -107,6 +107,63 @@ fun main(args: Array<String>) {
         } finally { repository.http.connectionPool.evictAll(); repository.http.dispatcher.executorService.shutdown() }
         return
     }
+    if (args.contains("--verify-quality")) {
+        val at = args.indexOf("--verify-quality")
+        val count = args.getOrNull(at + 1)?.toIntOrNull()?.coerceIn(1, 8) ?: 3
+        val seriesIds = args.drop(at + 2).filter { it.matches(Regex("[0-9]{1,30}")) }
+        var verified = 0
+        var failures = 0
+        var noTier = 0
+        try {
+            val samples = if (seriesIds.isNotEmpty()) {
+                seriesIds.map { repository.detail(it).series }
+            } else {
+                val home = repository.home()
+                check(home.items.isNotEmpty()) { "首页无内容" }
+                home.items.take(count)
+            }
+            for (series in samples) {
+                val detail = repository.detail(series.id)
+                val episode = detail.episodes.firstOrNull() ?: continue
+                try {
+                    val ladder = repository.streamLadderWithCompatibility(episode)
+                    val advertised = ladder.renditions.map { "${it.quality}P/${it.codec}" }
+                    val chosen = ladder.playbackOrder(1080).firstOrNull()
+                        ?: ladder.renditions.firstOrNull()
+                    check(chosen != null) { "无可用清晰度" }
+                    RemoteVideo(repository.http, chosen.toStreamInfo()).use { remote ->
+                        remote.prepare()
+                        val head = remote.read(0, minOf(remote.total, 1024 * 1024).toInt())
+                        val table = Mp4SampleTable.parse(head)
+                        // 字节家 muxer 常把 stsd 宽高写 0，真实尺寸在 SPS；stsd 为 0 时按未标注处理。
+                        val stsdSize = table?.takeIf { it.width > 0 && it.height > 0 }
+                            ?.let { "${it.width}x${it.height}" }
+                        val declared = if (chosen.width != null && chosen.height != null)
+                            "${chosen.width}x${chosen.height}" else "未标注"
+                        val hasTier = advertised.any { it.startsWith("1080") }
+                        // stsd 可用时以真实 MP4 尺寸为准；stsd 写 0 时退回到 API 标注档位。
+                        val real1080 = if (stsdSize != null) minOf(table!!.width, table.height) >= 1080
+                            else chosen.quality >= 1080
+                        val note = if (!hasTier) "（片源无 1080P 档）" else ""
+                        println(
+                            "verify title=${detail.series.title}; episode=$episode; " +
+                                "renditions=[$advertised]; chosen=${chosen.quality}P/${chosen.codec}; " +
+                                "declared=$declared; stsd=$stsdSize; bytes=${remote.total}; real1080=$real1080$note"
+                        )
+                        if (!hasTier) noTier++
+                        else check(real1080) { "实际分辨率未达 1080P：stsd=$stsdSize; declared=$declared" }
+                        if (hasTier) verified++
+                    }
+                } catch (error: Exception) {
+                    failures++
+                    println("verify failure series=${series.title}; ${error.javaClass.simpleName}: ${error.message?.take(120)}")
+                }
+            }
+            println("verify-quality summary verified=$verified; failed=$failures; noTier=$noTier; samples=${samples.size}")
+            check(verified > 0 && failures == 0) { "1080P 验证失败（$failures 个失败）" }
+        } finally { repository.http.connectionPool.evictAll(); repository.http.dispatcher.executorService.shutdown() }
+        return
+    }
     if (args.contains("--verify-playback")) {
         val at = args.indexOf("--verify-playback")
         val seriesId = args.getOrNull(at + 1) ?: error("用法: --verify-playback <seriesId> [count]")
