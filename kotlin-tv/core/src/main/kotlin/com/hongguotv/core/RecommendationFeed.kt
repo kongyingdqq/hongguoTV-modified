@@ -308,7 +308,7 @@ class RecommendationFeed(
                 request
                     .header(
                         "User-Agent",
-                        "com.dragon.read/73532 (Linux; U; Android 16; zh_CN; 25053RT47C)",
+                        "com.phoenix.read/73532 (Linux; U; Android 16; zh_CN; 25053RT47C)",
                     )
                     .header("Accept", "application/json")
                     .header("X-XS-From-Web", "0")

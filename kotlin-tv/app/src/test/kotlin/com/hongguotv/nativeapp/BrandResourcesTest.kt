@@ -2,7 +2,9 @@ package com.hongguotv.nativeapp
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -19,13 +21,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [21, 26, 33], qualifiers = "mdpi")
 class BrandResourcesTest {
-    @Test fun manifestIconKeepsTransparentRgbaTvBodyWithoutColoredBackground() {
+    @Test fun manifestIconKeepsModernCircularBrandAssets() {
         val app = RuntimeEnvironment.getApplication()
         val info = app.packageManager.getApplicationInfo(app.packageName, 0)
         val icon = app.resources.getDrawable(info.icon, app.theme)
-        assertTrue("Expected transparent RGBA BitmapDrawable without opaque AdaptiveIconDrawable backdrop", icon is BitmapDrawable)
-        assertEquals(80, icon.intrinsicWidth)
-        assertEquals(80, icon.intrinsicHeight)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            assertTrue("Expected adaptive launcher icon on Android 8+", icon is AdaptiveIconDrawable)
+        } else {
+            assertTrue("Expected transparent RGBA legacy launcher icon", icon is BitmapDrawable)
+            assertEquals(80, icon.intrinsicWidth)
+            assertEquals(80, icon.intrinsicHeight)
+        }
         val banner = app.resources.getDrawable(info.banner, app.theme)
         assertTrue(banner is BitmapDrawable)
         assertEquals(160, banner.intrinsicWidth)
@@ -36,7 +42,11 @@ class BrandResourcesTest {
             icon.draw(Canvas(bitmap))
             bitmap.recycle()
         }
-        for (resId in listOf(info.icon, R.drawable.app_icon)) {
+        val legacyIcons = listOfNotNull(
+            info.icon.takeIf { Build.VERSION.SDK_INT < Build.VERSION_CODES.O },
+            R.drawable.app_icon,
+        )
+        for (resId in legacyIcons) {
             val (w, h, rgba) = decodeRgbaPng(app.resources.openRawResource(resId).use { it.readBytes() })
             fun alphaAt(x: Int, y: Int): Int = rgba[(y * w + x) * 4 + 3].toInt() and 0xFF
             assertEquals(0, alphaAt(0, 0))

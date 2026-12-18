@@ -51,6 +51,25 @@ internal class HomeFeedScreen(
         val savedAt: Long = android.os.SystemClock.elapsedRealtime(),
     )
 
+    internal data class PreparedTrialHandoff(
+        val source: RemoteVideo.PreparedSource,
+        val seriesId: String,
+        val episodeId: String,
+        val rendition: Rendition?,
+        val tiers: List<Rendition>,
+        val track: VideoTracks.Track?,
+    )
+
+    private data class PreparedHandoff(
+        val source: RemoteVideo.PreparedSource,
+        val seriesId: String,
+        val episodeId: String,
+        val rendition: Rendition?,
+        val tiers: List<Rendition>,
+        val track: VideoTracks.Track?,
+    )
+
+    private val preparedHandoffs = mutableListOf<PreparedHandoff>()
     private val cachedTrials = linkedMapOf<String, CachedTrial>()
     private val attemptedPrefetch = mutableSetOf<String>()
     private val prefetchFailures = mutableMapOf<String, Int>()
@@ -513,6 +532,42 @@ internal class HomeFeedScreen(
         return clip?.takeIf { it.detail.series.id == seriesId }
     }
 
+    /** Preserve verified prepared sources that are about to be closed with the home feed. */
+    internal fun takePreparedSources(): List<PreparedTrialHandoff> =
+        synchronized(preparedHandoffs) {
+            val snapshots = preparedHandoffs.map { handoff ->
+                PreparedTrialHandoff(
+                    source = handoff.source,
+                    seriesId = handoff.seriesId,
+                    episodeId = handoff.episodeId,
+                    rendition = handoff.rendition,
+                    tiers = handoff.tiers,
+                    track = handoff.track,
+                )
+            }
+            preparedHandoffs.clear()
+            snapshots.filter { it.episodeId.isNotBlank() }
+        }
+
+    private fun rememberPreparedSource(clip: TrialClip) {
+        clip.preparedSource()?.let { source ->
+            val handoff =
+                PreparedHandoff(
+                    source = source,
+                    seriesId = clip.detail.series.id,
+                    episodeId = clip.episodeId,
+                    rendition = clip.rendition,
+                    tiers = clip.tiers,
+                    track = clip.track,
+                )
+            synchronized(preparedHandoffs) {
+                preparedHandoffs.removeAll { it.source === source }
+                preparedHandoffs.add(0, handoff)
+                while (preparedHandoffs.size > 4) preparedHandoffs.removeLast()
+            }
+        }
+    }
+
     private fun openCurrent() {
         state.current?.let { remember(force = true); pause(); watch(it) }
     }
@@ -623,6 +678,7 @@ internal class HomeFeedScreen(
         prefetchTarget = null
         attemptedPrefetch.clear()
         prefetchFailures.clear()
+        nextEpisode?.let(::rememberPreparedSource)
         nextEpisode?.close()
         nextEpisode = null
         nextEpisodeAttempts = 0
@@ -633,6 +689,7 @@ internal class HomeFeedScreen(
 
     private fun closeCached(cached: CachedTrial) {
         playback.remove(cached.clip.detail.series.id)
+        rememberPreparedSource(cached.clip)
         cached.clip.close()
     }
 
@@ -653,16 +710,22 @@ internal class HomeFeedScreen(
         if (!keepPrefetch) cancelPrefetch()
         if (!keepPlayer) {
             playback.clear()
+            heldEpisode?.let(::rememberPreparedSource)
             heldEpisode?.close()
             heldEpisode = null
         }
         clip?.let {
             if (keepPlayer && !retain) {
+                heldEpisode?.let(::rememberPreparedSource)
                 heldEpisode?.close()
                 heldEpisode = it
+                rememberPreparedSource(it)
             } else if (retain && !failed && it.trialEpisodeIndex == 1) {
                 cachedTrials.put(it.detail.series.id, CachedTrial(it))?.let(::closeCached)
-            } else it.close()
+            } else {
+                rememberPreparedSource(it)
+                it.close()
+            }
         }
         clip = null
         playbackReady = false

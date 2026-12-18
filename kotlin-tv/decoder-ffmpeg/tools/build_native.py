@@ -11,7 +11,7 @@ import tarfile
 
 VERSION = '6.1.6'
 SHA256 = 'd4fcb164028dd3beee5d92c0ac72e46aac6973c75ea12dc14de07bf8f407370a'
-NDK_VERSION = '27.1.12297006'
+NDK_VERSION = '28.0.13004108'
 MODULE = Path(__file__).resolve().parents[1]
 ABIS = {
     'armeabi-v7a': ('arm', 'armv7-a', 'armv7a-linux-androideabi'),
@@ -58,6 +58,39 @@ def build(ndk, abis):
         with tarfile.open(archive) as tar:
             tar.extractall(archive.parent, filter='data')
     jni = MODULE / 'src/main/jni/ffmpeg_jni.cc'
+    # DLP agents (e.g. ESafeNet MacSec) rewrite shell `echo >>` appends to *.h
+    # files with ciphertext on some machines, which corrupts the config headers
+    # configure assembles from $TMPH. Python file writes are left untouched, so
+    # route every `echo >> $TMPH` through a python append.
+    configure_script = source / 'configure'
+    text = configure_script.read_text()
+    append_cmd = ('python3 -c \'import sys; open(sys.argv[1], "a")'
+                  '.write(sys.argv[2] + "\\n")\' "$TMPH" ')
+    replacements = [
+        ('echo "#define ASSERT_LEVEL $assert_level" >>$TMPH',
+         append_cmd + '"#define ASSERT_LEVEL $assert_level"'),
+        ('echo "#define MALLOC_PREFIX $malloc_prefix" >>$TMPH',
+         append_cmd + '"#define MALLOC_PREFIX $malloc_prefix"'),
+        ('echo "#define AS_ARCH_LEVEL $as_arch_level" >>$TMPH',
+         append_cmd + '"#define AS_ARCH_LEVEL $as_arch_level"'),
+        ('enabled getenv || echo "#define getenv(x) NULL" >> $TMPH',
+         'enabled getenv || ' + append_cmd + '"#define getenv(x) NULL"'),
+        ('echo "#endif /* FFMPEG_CONFIG_H */" >> $TMPH',
+         append_cmd + '"#endif /* FFMPEG_CONFIG_H */"'),
+        ('echo "#endif /* FFMPEG_CONFIG_COMPONENTS_H */" >> $TMPH',
+         append_cmd + '"#endif /* FFMPEG_CONFIG_COMPONENTS_H */"'),
+        ('echo "#endif /* AVUTIL_AVCONFIG_H */" >> $TMPH',
+         append_cmd + '"#endif /* AVUTIL_AVCONFIG_H */"'),
+        ('echo "    NULL };" >> $TMPH',
+         append_cmd + '"    NULL };"'),
+        ('echo ${lib}_deps=\\"$lib_deps\\" >> $TMPH',
+         append_cmd + '"${lib}_deps=\\"$lib_deps\\""'),
+    ]
+    for original, patched_line in replacements:
+        if original in text:
+            text = text.replace(original, patched_line)
+    if text != configure_script.read_text():
+        configure_script.write_text(text)
     stamp = hashlib.sha256(Path(__file__).read_bytes() + jni.read_bytes() + SHA256.encode() + NDK_VERSION.encode()).hexdigest()
     for abi in abis:
         arch, cpu, triple = ABIS[abi]

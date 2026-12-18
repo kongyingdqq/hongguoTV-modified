@@ -2,7 +2,7 @@ plugins { id("com.android.library") }
 android {
     namespace = "androidx.media3.decoder.ffmpeg"
     compileSdk = 36
-    ndkVersion = "27.1.12297006"
+    ndkVersion = "28.0.13004108"
     defaultConfig { minSdk = 21; consumerProguardFiles("consumer-rules.pro") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     sourceSets.getByName("main").jniLibs.srcDir("build/native-libs")
@@ -20,6 +20,6 @@ val buildNativeAudio by tasks.registering(Exec::class) {
     inputs.file("src/main/jni/ffmpeg_jni.cc")
     outputs.dir(layout.buildDirectory.dir("native-libs"))
     commandLine("python3", "tools/build_native.py", "--ndk",
-        android.sdkDirectory.resolve("ndk/27.1.12297006").absolutePath)
+        android.sdkDirectory.resolve("ndk/28.0.13004108").absolutePath)
 }
 tasks.named("preBuild") { dependsOn(buildNativeAudio) }

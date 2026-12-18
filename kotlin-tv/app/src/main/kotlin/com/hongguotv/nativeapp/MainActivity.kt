@@ -2723,11 +2723,16 @@ class MainActivity : Activity() {
         fromHome: Boolean = false,
         fromPhone: Boolean = false,
     ) {
+        // 先保存首页试播的已准备源，再释放试播播放器；避免正式播放与首页试播两个 ExoPlayer 同时出声。
         val trial = if (fromHome && resume) homeFeed?.currentPlayback(series.id) else null
         val trialEpisodeId = trial?.episodeId
-        val trialSource = trial?.video?.preparedSource()
+        val trialSource = trial?.preparedSource()
         val trialCapturedAt = android.os.SystemClock.elapsedRealtime()
         val trialMaxQuality = trialSource?.let { playbackMaxQuality(trialEpisodeId) }
+        // 进入详情页意味着即将开始正式播放：释放首页试播播放器及其视图。
+        val preparedTrialSources = homeFeed?.takePreparedSources().orEmpty()
+        homeFeed?.close()
+        homeFeed = null
         if (!fromRelated) detailTrail.clear()
         suppressedNextSeriesId = null
         relatedSection = null
@@ -2788,7 +2793,22 @@ class MainActivity : Activity() {
                     cancelPrefetch()
                     val key = "$episodeId:$trialMaxQuality"
                     val opened = OpenedStream(trialSource.open(repository.http), trial.rendition, trial.tiers, trial.track)
-                    preparedNext.complete(preparedNext.begin(key), key, opened)
+                    val rendition = opened.rendition
+                    if (rendition != null && preparedNext.complete(preparedNext.begin(key), key, opened))
+                        recentPlaybackSources.remember(episodeId, rendition, trialMaxQuality, library.autoQualityDowngrade)
+                    else opened.close()
+                }
+                for (handoff in preparedTrialSources) {
+                    if (handoff.seriesId != result.series.id || handoff.episodeId !in result.episodes) continue
+                    val quality = playbackMaxQuality(handoff.episodeId)
+                    val key = "${handoff.episodeId}:$quality"
+                    if (preparedNext.isFresh(key) || prefetchJob?.isDone == false) continue
+                    if (!qualityRecovery.accepts(handoff.episodeId, handoff.track) ||
+                        !acceptsPlaybackTrack(handoff.track, playbackSafety, decoderMode(handoff.episodeId), decoderScope(handoff.episodeId), library.autoQualityDowngrade)
+                    ) continue
+                    val opened = OpenedStream(handoff.source.open(repository.http), handoff.rendition, handoff.tiers, handoff.track)
+                    if (preparedNext.complete(preparedNext.begin(key), key, opened))
+                        recentPlaybackSources.remember(handoff.episodeId, opened.rendition ?: continue, quality, library.autoQualityDowngrade)
                 }
                 playEpisode(target.index, target.position, autoplay = detailAutoplay)
             },

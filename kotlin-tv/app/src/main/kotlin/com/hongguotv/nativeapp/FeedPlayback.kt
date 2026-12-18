@@ -29,6 +29,9 @@ internal data class TrialClip(
     val episodeId
         get() = detail.episodes.first()
 
+    /** Snapshot prepared transport metadata before the trial RemoteVideo is closed. */
+    fun preparedSource(): RemoteVideo.PreparedSource? = video.preparedSource()
+
     override fun close() = video.close()
 }
 

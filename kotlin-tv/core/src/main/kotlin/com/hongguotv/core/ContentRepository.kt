@@ -323,7 +323,7 @@ constructor(
         val payload = """{"biz_param":{"need_all_video_definition":true,"video_platform":3},"content_type":1,"video_id":"$id"}""".toByteArray()
         val request = Request.Builder()
             .url("https://${PlaybackRoutePreference.host() ?: PlayRetryPlan.host(0)}/novel/player/video_model/v1/?$query")
-            .header("User-Agent", VendorConstants.VIDEO_UA.replace("/71332", "/73532"))
+            .header("User-Agent", VendorConstants.VIDEO_UA.replace(Regex("^com\\.phoenix\\.read/\\d+"), "com.phoenix.read/73532"))
             .header("Accept", "application/json").header("Sdk-Version", "2").header("X-XS-From-Web", "0")
             .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
         PlayerSignature().headers(query, payload, identity.values.getValue("device_id"), now)
@@ -811,7 +811,7 @@ constructor(
             }
         for (host in
             listOf(
-                "api5-normal-sinfonlinec.fqnovel.com",
+                "api5-normal-lq.fqnovel.com",
                 "api5-normal-hl.fqnovel.com",
                 "api5-normal-lf.fqnovel.com",
             )) {
@@ -1691,7 +1691,12 @@ constructor(
             val out=java.io.ByteArrayOutputStream(); val buffer=ByteArray(8192); val input=body.byteStream()
             while(out.size()<=limit) { val count=input.read(buffer); if(count<0) break; out.write(buffer,0,count) }
             if(out.size()>limit) throw PlaybackSourceException(PlaybackSourceException.Reason.INVALID_RESPONSE)
-            String(out.toByteArray(),Charsets.UTF_8)
+            val content=String(out.toByteArray(),Charsets.UTF_8)
+            if(content.isBlank()) {
+                if(!response.header("Retry-After").isNullOrBlank()) throw PlaybackServiceBackoffException()
+                throw EmptyPlaybackResponseException("stage=playback-text")
+            }
+            content
         }
     }
     private fun playerStream(id: String, maxQuality: Int): StreamInfo {
@@ -1776,7 +1781,7 @@ constructor(
             observed = true
             val content = String(out.toByteArray(), Charsets.UTF_8)
             // An explicit upstream backoff is not evidence of a stale identity.
-            if (trace != null && content.isBlank() && !response.header("Retry-After").isNullOrBlank())
+            if (content.isBlank() && !response.header("Retry-After").isNullOrBlank())
                 throw PlaybackServiceBackoffException()
             content
         } } catch (error: IOException) {
