@@ -190,4 +190,27 @@ class CloudAccountTest {
             assertTrue(problem.message.orEmpty().contains("官方红果 App"))
         }
     }
+
+    /**
+     * UA 与签名上下文版本自洽：带 body 的请求签名内是 73932，UA 必须同为 73932；
+     * 无 body 的请求签名内是 72232，保持 APP_UA 基线。
+     */
+    @Test
+    fun accountRequestsCarryUaMatchingTheSignedVersion() {
+        val seen = mutableListOf<Request>()
+        val client =
+            CloudAccountClient(
+                http { request ->
+                    seen.add(request)
+                    """{"code":0,"data":{"video_shelf_info":[]}}"""
+                }
+            )
+        client.favorites(credentials)
+        client.setFavorite(credentials, "123", true)
+        assertEquals(2, seen.size)
+        // 无 body：签名 72232 ↔ APP_UA(72232)，未被改动的基线。
+        assertEquals(VendorConstants.APP_UA, seen[0].header("User-Agent"))
+        // 带 body：签名 73932 ↔ ua(73932)（修复前是 VIDEO_UA(71332)，与签名版本矛盾）。
+        assertEquals(VendorConstants.ua("73932"), seen[1].header("User-Agent"))
+    }
 }

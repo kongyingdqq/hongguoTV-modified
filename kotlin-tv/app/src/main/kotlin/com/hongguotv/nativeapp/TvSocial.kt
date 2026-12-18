@@ -68,7 +68,7 @@ class TvSocial(
                 if (
                     p != null &&
                         next != null &&
-                        prefs.getBoolean("enabled", true) &&
+                        prefs.getBoolean("enabled", false) &&
                         !loading &&
                         p.duration in 1..86400000 &&
                         p.currentPosition < p.duration &&
@@ -87,6 +87,9 @@ class TvSocial(
         overlay = BulletView().also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         updateOverlayRows()
     }
+
+    /** 播放器右上角状态列（集数徽标+时钟）的实际高度，弹幕顶部避让用；0 表示未知（维持旧基线）。 */
+    var overlayTopInsetPx: Int = 0
 
     fun foreground(value: Boolean) {
         active = value
@@ -260,8 +263,8 @@ class TvSocial(
             body.addView(content)
             return content
         }
-        option({ "弹幕：${if(prefs.getBoolean("enabled",true)) "开" else "关"}" }) {
-            prefs.edit().putBoolean("enabled", !prefs.getBoolean("enabled", true)).apply()
+        option({ "弹幕：${if(prefs.getBoolean("enabled", false)) "开" else "关"}" }) {
+            prefs.edit().putBoolean("enabled", !prefs.getBoolean("enabled", false)).apply()
         }
         cycle(DanmakuArea.entries, { DanmakuArea.fromPreference(prefs.getString("area", null)) },
             { "显示区域：${it.label}" }) {
@@ -557,7 +560,8 @@ class TvSocial(
             lineHeightPx = maxOf(textHeightPx, (textSizePx * lineHeightTenths + 9) / 10)
             region = DanmakuArea.fromPreference(prefs.getString("area", null)).region(
                 viewHeightPx = height,
-                topInsetPx = minOf(dp(65), height / 8),
+                // 基线 65dp 之外再加上右上角状态列（徽标+时钟）实测高度，避免弹幕飘过时钟/集数。
+                topInsetPx = minOf(dp(65) + overlayTopInsetPx, height / 6),
                 bottomInsetPx = minOf(dp(44), height / 8),
                 textHeightPx = textHeightPx,
             )
@@ -590,7 +594,7 @@ class TvSocial(
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val p = player() ?: return
-            if (!active || scheduled.isEmpty() || !prefs.getBoolean("enabled", true)) return
+            if (!active || scheduled.isEmpty() || !prefs.getBoolean("enabled", false)) return
             val now = p.currentPosition
             val first = DanmakuLayout.firstStartingAfter(scheduled, now - travelMs)
             val end = DanmakuLayout.firstStartingAfter(scheduled, now)

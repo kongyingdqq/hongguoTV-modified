@@ -38,7 +38,7 @@ class ViewingPreferencesTest {
         val p = ViewingPreferences.decode(emptyMap<String, Any>())
         assertEquals(0, p.initialTab())
         assertTrue(p.homeAutoplay)
-        assertEquals(1, p.clockMode)
+        assertEquals(2, p.clockMode) // 默认"始终显示"（全屏播放期间可见系统时间）
     }
     @Test fun everyNavigationTabCanBeSelectedDirectly() {
         for (tab in 0..8) {
@@ -53,7 +53,7 @@ class ViewingPreferencesTest {
     @Test fun invalidStorageFallsBackWithoutBreakingStartup() {
         val p = ViewingPreferences.decode(mapOf("startupTab" to 9, "clockMode" to -1, "homeAutoplay" to "false"))
         assertEquals(0, p.initialTab())
-        assertEquals(1, p.clockMode)
+        assertEquals(2, p.clockMode) // 非法值回落到新默认"始终显示"
         assertTrue(p.homeAutoplay)
     }
     @Test fun automaticQualityDefaultsOnButPreservesAnExplicitOffChoice() {

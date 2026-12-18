@@ -487,6 +487,7 @@ internal class Signer(
         body: ByteArray? = null,
         identity: Map<String, String>? = null,
         playback: Boolean = false,
+        userAgent: String? = null,
     ): Request {
         val now = clock()
         val ts = (now / 1000).toInt()
@@ -501,11 +502,12 @@ internal class Signer(
                 val headers =
                     linkedMapOf(
                         "User-Agent" to
-                            when {
-                                playback -> VendorConstants.PLAYER_UA
-                                body != null -> VendorConstants.VIDEO_UA
-                                else -> VendorConstants.APP_UA
-                            },
+                            (userAgent
+                                ?: when {
+                                    playback -> VendorConstants.PLAYER_UA
+                                    body != null -> VendorConstants.VIDEO_UA
+                                    else -> VendorConstants.APP_UA
+                                }),
                         "Accept" to "application/json; charset=utf-8,application/x-protobuf",
                         "x-ss-req-ticket" to ticket.toString(),
                     )
@@ -547,6 +549,7 @@ internal class Signer(
         values: Map<String, String>,
         body: ByteArray? = null,
         now: Long = clock(),
+        userAgent: String? = null,
     ): Request {
         val ts = (now / 1000).toInt()
         for (offset in 0..1023) {
@@ -555,7 +558,7 @@ internal class Signer(
             if (branch(query, body, ts) != 0) continue
             val url = "$base?$query"
             val headers = linkedMapOf(
-                "User-Agent" to VendorConstants.PLAYER_UA,
+                "User-Agent" to (userAgent ?: VendorConstants.PLAYER_UA),
                 "Accept" to "application/json; charset=utf-8,application/x-protobuf",
                 "x-ss-req-ticket" to ticket.toString(), "sdk-version" to "2",
                 "x-xs-from-web" to "0", "x-khronos" to ts.toString(),

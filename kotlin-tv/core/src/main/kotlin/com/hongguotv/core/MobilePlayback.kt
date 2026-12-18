@@ -55,7 +55,7 @@ internal object MobilePlayback {
      * Wire profile verified against hongguo-drama 92df757 and hongguo-tv 9e7386f.
      */
     fun videoTabRequest(id: String, device: Map<String, String>, host: String, now: Long,
-                        signing: MobilePlaybackSigner = signer): Request.Builder {
+                        signing: MobilePlaybackSigner = signer, cookie: String? = null): Request.Builder {
         require(id.matches(Regex("[0-9]{1,30}")))
         RequestScope.ensureActive()
         val values = query(device, signing.currentAppProtocol) + linkedMapOf(
@@ -68,7 +68,12 @@ internal object MobilePlayback {
         val signed = signing.sign(url.toString(), ByteArray(0), device)
         RequestScope.ensureActive()
         return Request.Builder().url(signed.url).get()
-            .header("User-Agent", "com.phoenix.read/73932 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:8d40f833 2026-03-03 QuicVersion:21ac1950 2025-11-18)")
+            // 登录态同源 Cookie（见 ladder 内说明）。
+            .apply { if (!cookie.isNullOrBlank()) header("Cookie", cookie) }
+            // UA 必须与上面的 74732 请求上下文一致，并使用官方 7.4.7.32 的 Cronet/Quic
+            // 标识（见反编译 com.ttnet.org.chromium.net.impl.q0）；旧快照里的 73932 +
+            // 04657795/c67e9834 会让这条 GET 被识别成不同版本的客户端。
+            .header("User-Agent", "com.phoenix.read/74732 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:8d40f833 2026-03-03 QuicVersion:21ac1950 2025-11-18)")
             .header("Accept", "application/json; charset=utf-8")
             .header("Accept-Language", "zh-CN,zh;q=0.9")
             .apply {
@@ -88,6 +93,7 @@ internal object MobilePlayback {
         now: Long,
         host: String? = null,
         acceptable: (Rendition) -> Boolean = { true },
+        cookie: String? = null,
     ): StreamLadder {
         require(id.matches(Regex("[0-9]{1,30}")))
         RequestScope.ensureActive()
@@ -103,10 +109,11 @@ internal object MobilePlayback {
         // Level 4/platform 1024 retains HEVC; compatibleLadder negotiates a TV codec
         // if the service supplies only its app-specific bytevc2 codec.
         val payload = if (currentApp) JSONObject()
-            .put("video_id", id).put("video_id_type", 0).put("device_level", 4)
+            .put("video_id", id).put("video_id_type", 0).put("device_level", 3)
             .put("need_all_video_definition", true).put("need_mp4_align", false)
-            .put("use_os_player", false).put("video_platform", 1024)
+            .put("use_os_player", false).put("video_platform", 3)
             .put("source", 4).put("from_video_id", "")
+            .put("screen_width_px", "1920")
         else JSONObject("""{"biz_param":{"detail_page_version":0,"device_level":1,"disable_digg_stat":false,"disable_video_relate_book":false,"need_all_video_definition":true,"need_mp4_align":false,"use_os_player":false,"use_server_dns":false,"video_platform":1024},"mixed_video_id_map":{"1004":["$id"]},"dr_scene":"player"}""")
         val output = ByteArrayOutputStream()
         GZIPOutputStream(output).use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
@@ -116,6 +123,9 @@ internal object MobilePlayback {
                 "com.phoenix.read/73932 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3;tt-ok/3.12.13.20)")
             .header("Accept", "application/json").header("Content-Encoding", "gzip")
             .header("x-ss-stub", MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02X".format(it) })
+            // 官方 App 经 TTNet 对 *.fqnovel.com/*.snssdk.com 自动附加登录 Cookie（sessionid 等），
+            // 未登录请求被服务端按游客降档下发清晰度；登录后随请求带上同源 Cookie 对齐该行为。
+            .apply { if (!cookie.isNullOrBlank()) header("Cookie", cookie) }
         val signed = signer.sign(url.toString(), bytes, device)
         request.url(signed.url)
         signed.headers.forEach { (k,v) -> request.header(k,v) }
@@ -149,6 +159,14 @@ internal object MobilePlayback {
                 ?: PlaybackModels.objectValue(entries.optJSONObject(id)?.opt("video_model"))
                 ?: throw PlaybackSourceException(PlaybackSourceException.Reason.NO_PLAYABLE_SOURCE)
             val rows = PlaybackModels.renditions(model)
+            if (System.getProperty("hongguotv.dumpLadder") != null) {
+                val list = model.opt("video_list")
+                if (list is org.json.JSONObject) list.keys().asSequence().forEach { key ->
+                    val row = list.optJSONObject(key) ?: return@forEach
+                    val meta = row.optJSONObject("video_meta")
+                    println("DUMP-LADDER[$key] codec=${row.str("codec_type")}/${meta?.str("codec_type")} q=${row.str("quality_desc")}/${meta?.str("definition")} size=${meta?.optInt("vwidth")}x${meta?.optInt("vheight")}")
+                } else println("DUMP-LADDER video_list=${if (list == null) "missing" else "array:" + (list as? org.json.JSONArray)?.length()}")
+            }
             if (currentApp) return@execute compatibleLadder(model, transport, rows, acceptable)
             if (rows.isEmpty()) throw PlaybackSourceException(PlaybackSourceException.Reason.NO_PLAYABLE_SOURCE)
             StreamLadder(rows)

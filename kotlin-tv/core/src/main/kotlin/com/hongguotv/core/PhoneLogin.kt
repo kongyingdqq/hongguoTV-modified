@@ -167,7 +167,14 @@ class PhoneLogin(private val http: OkHttpClient, private val retryGate: RetryGat
         val queryDevice = device.filterKeys { it != "device_id" && it != "iid" }
         val signed =
             Signer(device = device)
-                .sign(PASSPORT + path, if (form) queryDevice else queryDevice + passport, payload)
+                .sign(
+                    PASSPORT + path,
+                    if (form) queryDevice else queryDevice + passport,
+                    payload,
+                    // 签名上下文固定 73932；旧 UA 按 body 有无挂 71332/72232，两档都与签名
+                    // 版本矛盾，统一对齐（UA 不进签名明文）。
+                    userAgent = VendorConstants.ua("73932"),
+                )
         val request = Request.Builder().url(signed.url)
         signed.headers.forEach { (k, v) -> request.header(k, v) }
         // 刻意不回发 Cookie：实测把 send_code 下发的 cookie 带到 sms_login 会被 passport

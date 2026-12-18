@@ -2,14 +2,27 @@
 package com.hongguotv.core
 
 internal object VendorConstants {
+    // Cronet/Quic 标识对齐官方 7.4.7.32（反编译 com.ttnet.org.chromium.net.impl.q0）。
+    // 注意：UA 不进入 x-medusa / x-argus 签名明文，所以只替换网络标识、保留本接口
+    // 自己的版本号前缀——版本号与 sbox/hashTable/field21 强耦合，不能跟着改。
     const val VIDEO_UA =
-        "com.phoenix.read/74732 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:8d40f833 2026-03-03 QuicVersion:21ac1950 2025-11-18)"
+        "com.phoenix.read/71332 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3; Cronet/TTNetVersion:8d40f833 2026-03-03 QuicVersion:21ac1950 2025-11-18)"
     const val APP_UA =
         "com.phoenix.read/74732 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)"
 
     /** 播放模型请求使用的厂商 UA；旧 `/novel/player` 与新 `video_tab` 接口一致。 */
     const val PLAYER_UA =
-        "com.phoenix.read/74732 (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3;tt-ok/3.12.13.20)"
+        "com.phoenix.read/71532 (Linux; U; Android 9; SM-N9860; Build/PQ3A.190705.10241111;tt-ok/3.12.13.20)"
+
+    /**
+     * 按版本号拼装自洽 UA：官方客户端的 UA 版本号恒等于请求上下文版本号。
+     * 设备型号与 [device] 表一致（Redmi 25053RT47C / Android 16），Cronet/Quic 标识
+     * 取自官方 7.4.7.32 反编译。仅用于消除"签名版本 ≠ UA 版本"的矛盾快照；
+     * UA 不进签名明文，调整前缀不影响 x-argus/x-medusa。
+     */
+    fun ua(versionCode: String, cronet: Boolean = true): String =
+        "com.phoenix.read/$versionCode (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3" +
+            if (cronet) "; Cronet/TTNetVersion:8d40f833 2026-03-03 QuicVersion:21ac1950 2025-11-18)" else ")"
     val device =
         linkedMapOf(
             "iid" to "1905892595382586",

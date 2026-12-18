@@ -245,6 +245,7 @@ class PlaybackQueueTest {
     @Test
     fun menuOpensSingleRowWithoutPausingAndClockModesRemainIndependent() =
         fixture { activity, fake, library, _ ->
+            library.clockMode = 1 // 固定为"操作时显示"，与下方各模式断言解耦（全局默认已改为始终显示）
             val hud = LinearLayout(activity).apply { visibility = android.view.View.GONE }
             val controls = LinearLayout(activity)
             val clock = android.widget.TextClock(activity)
@@ -272,6 +273,19 @@ class PlaybackQueueTest {
             library.clockMode = 0
             invoke(activity, "updateClock")
             assertEquals(android.view.View.GONE, clock.visibility)
+            // 集数徽标：独立于时钟模式，播放器内始终显示"当前/总集数"
+            val badge = TextView(activity)
+            set(activity, "playbackEpisodeBadge", badge)
+            set(activity, "detail", Detail(Series("1", "徽标测试"), listOf("e1", "e2", "e3")))
+            invoke(activity, "updateClock")
+            assertEquals(android.view.View.VISIBLE, badge.visibility)
+            assertEquals("徽标测试 · 1/3", badge.text.toString())
+            set(activity, "episodeIndex", 2)
+            invoke(activity, "updateClock")
+            assertEquals("徽标测试 · 3/3", badge.text.toString())
+            set(activity, "screen", "catalog")
+            invoke(activity, "updateClock")
+            assertEquals(android.view.View.GONE, badge.visibility)
         }
 
     @Test
@@ -706,14 +720,14 @@ class PlaybackQueueTest {
     }
 
     @Test
-    fun confirmPausesOpensMenuAndItsReleaseCannotClickResume() = fixture { activity, fake, _, _ ->
+    fun confirmPausesOpensMenuAndItsReleaseCannotClickResume() = fixture { activity, fake, library, _ ->
         press(activity, KeyEvent.KEYCODE_DPAD_CENTER, repeats = 5)
         assertFalse(fake.playing)
         assertEquals(true, get(activity, "panel"))
         val controls = get(activity, "controls") as LinearLayout
         val primary = controls.getChildAt(0) as LinearLayout
         assertEquals(
-            listOf("播放", "选集", "倍速 1×", "清晰度", "弹幕设置", "本集评论", "更多设置"),
+            listOf("播放", "选集", "倍速 1×", "清晰度 ${library.maxQuality}P", "弹幕设置", "本集评论", "更多设置"),
             (0 until primary.childCount).map { (primary.getChildAt(it) as TextView).text.toString() },
         )
         assertTrue(primary.getChildAt(0).hasFocus())
@@ -732,7 +746,7 @@ class PlaybackQueueTest {
         assertEquals(4, primary.childCount)
         assertEquals(3, secondary.childCount)
         val quality = primary.findViewWithTag<TextView>("quality")
-        assertEquals("清晰度", quality.contentDescription)
+        assertEquals("清晰度 ${library.maxQuality}P", quality.contentDescription)
         assertFalse(quality.isFocusableInTouchMode)
         assertTrue(quality.performClick())
         val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()

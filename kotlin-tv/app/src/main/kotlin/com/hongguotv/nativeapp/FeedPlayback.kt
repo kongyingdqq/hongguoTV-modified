@@ -446,6 +446,7 @@ internal class Media3TrialPlayback(
     private val frame: VideoFrameMode = VideoFrameMode.FIT,
     private val decoderRecovery: PlaybackDecoderRecovery = PlaybackDecoderRecovery(),
     private val videoDecoderMode: () -> VideoDecoderMode = { VideoDecoderMode.AUTOMATIC },
+    private val volumeGain: () -> Float = { 1f },
 ) : TrialPlayback {
     private var currentIndex = 0
     private var preloading = false
@@ -469,9 +470,9 @@ internal class Media3TrialPlayback(
                         }
                 },
             )
-            .setRenderersFactory(playbackRenderers(context, diagnostics) {
-                decoderRecovery.mode(activeEpisodeId, videoDecoderMode())
-            })
+            .setRenderersFactory(playbackRenderers(context, diagnostics,
+                { decoderRecovery.mode(activeEpisodeId, videoDecoderMode()) },
+                volumeGain))
             .setLoadControl(
                 DefaultLoadControl.Builder()
                     .setBufferDurationsMs(2500, 10000, 500, 1000)

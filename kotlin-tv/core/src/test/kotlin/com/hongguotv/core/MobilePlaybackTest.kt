@@ -59,8 +59,13 @@ class MobilePlaybackTest {
                 assertArrayEquals(signedBody, Buffer().apply { request.body!!.writeTo(this) }.readByteArray())
                 val body = JSONObject(GZIPInputStream(signedBody.inputStream()).reader().readText())
                 assertEquals("123", body.getString("video_id"))
-                assertEquals(4, body.getInt("device_level"))
-                assertEquals(1024, body.getInt("video_platform"))
+                // 官方 7.4.7.32 反编译：device_level 枚举值域 1=Low / 2=Middle / 3=High，
+                // 旧值 4 越界（服务端无法映射，可能按低档设备处理）。
+                assertEquals(3, body.getInt("device_level"))
+                // 官方 7.4.7.32 反编译：主链 video_platform = VideoPlatformType.Outer = 3
+                // （seriessdk 枚举 Unknown=0/Douyin=1/Ugc=2/Outer=3/Xigua=4/Chameleon=5/Mixed=1024，
+                // 旧值 7 是 xianning 命名空间 Mixed，在官方使用的 seriessdk 模型中非法）。
+                assertEquals(3, body.getInt("video_platform"))
                 assertEquals(4, body.getInt("source"))
                 assertFalse(body.has("mixed_video_id_map"))
                 JSONObject().put("code", 0)
@@ -200,8 +205,23 @@ class MobilePlaybackTest {
         }
     }
 
-    @Test fun videoTabSignsTheFinalEpisodeQueryWithEmptyBytesAndHonorsCancellation() {
-        val request = MobilePlayback.videoTabRequest("123", device, "example.test", 1000,
+    @Test fun playbackRequestsCarryLoginCookieOnlyWhenProvided() {
+        val cookie = "sessionid=abc123; sessionid_ss=abc123"
+        // video_tab GET：传入 cookie 时附带，缺省（匿名游客）不带。
+        val signed = MobilePlayback.videoTabRequest("123", device, "example.test", 1000,
+            MobilePlaybackSigner { url, _, _ -> MobileSignedRequest(url, emptyMap()) }, cookie = cookie).build()
+        assertEquals(cookie, signed.header("Cookie"))
+        val anonymous = MobilePlayback.videoTabRequest("123", device, "example.test", 1000,
+            MobilePlaybackSigner { url, _, _ -> MobileSignedRequest(url, emptyMap()) }).build()
+        assertNull(anonymous.header("Cookie"))
+        // 播放主通道 POST：同样随登录态附带。
+        var seen: String? = null
+        MobilePlayback.ladder("123", device, http(model()) { seen = it.header("Cookie") },
+            MobilePlaybackSigner { url, _, _ -> MobileSignedRequest(url, emptyMap()) }, 1000, cookie = cookie)
+        assertEquals(cookie, seen)
+    }
+
+    @Test fun videoTabSignsTheFinalEpisodeQueryWithEmptyBytesAndHonorsCancellation() {        val request = MobilePlayback.videoTabRequest("123", device, "example.test", 1000,
             MobilePlaybackSigner { url, bytes, identity ->
                 assertTrue(bytes.isEmpty())
                 assertEquals(device, identity)

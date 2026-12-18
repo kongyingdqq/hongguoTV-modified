@@ -49,7 +49,12 @@ class MainActivity : Activity() {
     private val muted get() = TvStyle.muted
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newFixedThreadPool(3)
-    private val repository = ContentRepository(playbackSession = PlaybackDeviceSession.shared)
+    private val repository =
+        ContentRepository(
+            playbackSession = PlaybackDeviceSession.shared,
+            // cloudAccount 在 onCreate 才创建，用 lambda 延迟取值；登录后播放请求随官方行为携带同源 Cookie。
+            playbackCookie = { if (this::cloudAccount.isInitialized) cloudAccount.playbackCookie() else null },
+        )
     private val phoneCatalog by lazy {
         PhoneControlCatalog(library, cloudAccount) { series, progress ->
             // Save while the old detail still identifies the playing episode.
@@ -527,6 +532,7 @@ class MainActivity : Activity() {
 
     private var playbackStatus: LinearLayout? = null
     private var playbackClock: TextClock? = null
+    private var playbackEpisodeBadge: TextView? = null
     private var playbackNetworkSpeed: TextView? = null
     private val networkSpeed = PlaybackNetworkSpeed()
     private var transportPlay: TextView? = null
@@ -601,7 +607,10 @@ class MainActivity : Activity() {
             }
         }
     private val hideHud = Runnable {
-        if (screen == "player" && player?.isPlaying == true && !playerControlsOpen() && !playerModalOpen() && !waitingForFirstFrame && root.hasWindowFocus())
+        // 超时自动隐藏覆盖暂停/菜单面板状态：报错与恢复中需要保留诊断 UI，弹窗等模态由玩家主动关闭。
+        if (screen == "player" && !waitingForFirstFrame && !playError && !recoveryDisplayActive &&
+            !playerModalOpen() && root.hasWindowFocus()
+        )
             hidePlaybackOverlay()
     }
     private val seekRunnable = Runnable {
@@ -1228,7 +1237,8 @@ class MainActivity : Activity() {
                         qualityRecovery = qualityRecovery,
                         autoQualityDowngrade = library.autoQualityDowngrade,
                     ),
-                    Media3TrialPlayback(this, library.playbackSpeed, library.frameMode, decoderRecovery) { library.videoDecoderMode },
+                    Media3TrialPlayback(this, library.playbackSpeed, library.frameMode, decoderRecovery,
+                        { library.videoDecoderMode }, { VolumeBoost.gain(library.volumeBoost) }),
                     autoPreview = library.homeAutoplay,
                     autoQualityDowngrade = library.autoQualityDowngrade,
                     decoderMode = ::decoderMode,
@@ -2517,6 +2527,9 @@ class MainActivity : Activity() {
                     content.addView(text("关闭后保持所选清晰度；片源不足时使用最高可用档，播放失败时可手动切换清晰度或解码方式。", 14f, muted))
                     lateinit var speed: TextView
                     speed = setting("默认倍速  ·  ${PlaybackSpeed.label(library.playbackSpeed)}") { showSpeedPicker(speed, false) }
+                    lateinit var boost: TextView
+                    boost = setting("音量增强  ·  ${VolumeBoost.label(library.volumeBoost)}") { showVolumeBoostPicker(boost, false) }
+                    content.addView(text("短剧片源响度偏低时，调高可增大声音；100% 为原声。部分电视需同时把系统媒体音量调满。", 14f, muted))
                     lateinit var danmaku: TextView
                     danmaku = setting("弹幕设置") { social.settings(danmaku) }
                     lateinit var frame: TextView
@@ -3264,6 +3277,16 @@ class MainActivity : Activity() {
             social.attach(root)
             playbackStatus = column().apply {
                 gravity = Gravity.END
+                playbackEpisodeBadge = text("", 13f, Color.WHITE).apply {
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                    background = rounded(Color.argb(150, 11, 15, 21))
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    maxWidth = dp(420)
+                    visibility = View.GONE
+                }.also { addView(it, lp(-2, -2)) }
                 playbackClock = TextClock(this@MainActivity).apply {
                     format12Hour = "HH:mm"
                     format24Hour = "HH:mm"
@@ -3280,6 +3303,8 @@ class MainActivity : Activity() {
                 }.also { addView(it, lp(-2, -2)) }
             }.also { status ->
                 root.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+                // 弹幕区顶部避让：量出状态列（集数徽标+时钟）实际高度并留出间距。
+                status.post { social.overlayTopInsetPx = status.height + dp(12) }
             }
             hud =
                 column().apply {
@@ -3912,6 +3937,7 @@ class MainActivity : Activity() {
 
     private fun playbackAudioInfo(): String = (playerDiagnostics?.audioInfo(player?.audioFormat,
         player?.currentTracks?.isTypeSelected(C.TRACK_TYPE_AUDIO) == true, player?.volume) ?: "音轨 尚未初始化") +
+        "\n音量增强 ${VolumeBoost.label(library.volumeBoost)}" +
         "\n" + systemMediaVolumeInfo(this)
 
     /**
@@ -4017,7 +4043,9 @@ class MainActivity : Activity() {
                         .setTargetBufferBytes(12 * 1024 * 1024)
                         .build()
                 val diagnostics = PlaybackDiagnostics("player")
-                val renderers = playbackRenderers(this, diagnostics) { decoderMode(detail?.episodes?.getOrNull(episodeIndex)) }
+                val renderers = playbackRenderers(this, diagnostics,
+                    { decoderMode(detail?.episodes?.getOrNull(episodeIndex)) },
+                    { VolumeBoost.gain(library.volumeBoost) })
                 ExoPlayer.Builder(this, renderers).setLoadControl(load).build().also {
                     // stop() between episodes can flush a compatible codec instead of resetting it.
                     // The player is always released on leaving playback or entering the background.
@@ -4757,6 +4785,20 @@ class MainActivity : Activity() {
     private fun updateClock() {
         playbackClock?.visibility = if (screen == "player" && library.clockMode != 0 &&
             (library.clockMode == 2 || hud.visibility == View.VISIBLE)) View.VISIBLE else View.GONE
+        playbackEpisodeBadge?.let { badge ->
+            val data = detail
+            val total = data?.episodes?.size ?: 0
+            if (screen == "player" && total > 0) {
+                val title = data?.series?.title?.trim().orEmpty()
+                val label =
+                    if (title.isEmpty()) "${episodeIndex + 1}/$total"
+                    else "$title · ${episodeIndex + 1}/$total"
+                if (badge.text != label) badge.text = label
+                badge.visibility = View.VISIBLE
+            } else {
+                badge.visibility = View.GONE
+            }
+        }
     }
 
     private fun updatePlaybackNetworkSpeed(now: Long) {
@@ -4782,7 +4824,8 @@ class MainActivity : Activity() {
         updateClock()
         updatePlaybackText()
         main.removeCallbacks(hideHud)
-        if (player?.isPlaying == true && !playerControlsOpen() && !playerModalOpen()) main.postDelayed(hideHud, 4500)
+        // 暂停或菜单面板打开时同样安排超时隐藏：面板交互经 dispatchKeyEvent 反复调用本方法续期。
+        if (!playerModalOpen() && !playError) main.postDelayed(hideHud, 4500)
     }
 
     private fun updatePlaybackText() {
@@ -5119,7 +5162,13 @@ class MainActivity : Activity() {
         lateinit var speed: TextView
         speed = item(primary, "倍速 ${PlaybackSpeed.label(library.playbackSpeed)}", "speed") { showSpeedPicker(speed) }
         lateinit var qualityButton: TextView
-        qualityButton = item(primary, "清晰度", "quality") { showQualityPicker(qualityButton, true) }
+        qualityButton =
+            item(
+                primary,
+                // 显示实际播放档位；服务器降档（如仅 720P）时同时给出设置上限，避免误导。
+                "清晰度 ${currentRendition?.quality?.takeIf { it != library.maxQuality }?.let { "${it}P · 上限 ${library.maxQuality}P" } ?: "${library.maxQuality}P"}",
+                "quality",
+            ) { showQualityPicker(qualityButton, true) }
         lateinit var danmaku: TextView
         danmaku = item(secondary, "弹幕设置", "danmaku") { social.settings(danmaku) }
         lateinit var comments: TextView
@@ -5189,6 +5238,7 @@ class MainActivity : Activity() {
             "自动降低清晰度 ${if (library.autoQualityDowngrade) "开启" else "关闭"}",
             "播放方向 ${if (library.portraitPlayback) "竖屏" else "横屏"}",
             "显示网速 ${if (library.showNetworkSpeed) "开启" else "关闭"}",
+            "音量增强 ${VolumeBoost.label(library.volumeBoost)}",
         ), anchor, { choice ->
             main.post {
                 if (screen == "player" && anchor.isAttachedToWindow) when (choice) {
@@ -5211,6 +5261,7 @@ class MainActivity : Activity() {
                         updatePlaybackNetworkSpeed(android.os.SystemClock.elapsedRealtime())
                         showPlaybackSettings(anchor)
                     }
+                    13 -> showVolumeBoostPicker(anchor, true)
                     9 -> {
                         val format = if (playbackReady) player?.videoFormat else null
                         val decoder = if (playbackReady) playerDiagnostics?.videoDecoder else null
@@ -5316,6 +5367,36 @@ class MainActivity : Activity() {
                 anchor.text = (if (inPlayer) "倍速 " else "默认倍速  ·  ") + PlaybackSpeed.label(library.playbackSpeed)
             if (inPlayer) { updatePlaybackText(); showHud() }
         }, selected = speeds.indexOf(library.playbackSpeed))
+    }
+
+    /**
+     * 音量增强档位。增益在 PCM 处理器里实时读取，改完立即生效、不重建播放器。
+     * 提供「恢复原声」快捷项，避免在电视遥控器上一档档往回调。
+     */
+    private fun showVolumeBoostPicker(anchor: TextView, inPlayer: Boolean) {
+        val options = VolumeBoost.options
+        tvTools.choose(
+            title = "音量增强",
+            labels = options.map(VolumeBoost::label),
+            anchor = anchor,
+            onChoice = { index ->
+                library.volumeBoost = options[index]
+                if (anchor.tag != "playback-settings")
+                    anchor.text = (if (inPlayer) "音量增强 " else "音量增强  ·  ") +
+                        VolumeBoost.label(library.volumeBoost)
+                if (inPlayer) { updatePlaybackText(); showHud() }
+            },
+            selected = options.indexOf(library.volumeBoost),
+            extra = if (library.volumeBoost != VolumeBoost.DEFAULT) "恢复原声 100%" else null,
+            onExtra = {
+                library.volumeBoost = VolumeBoost.DEFAULT
+                if (anchor.tag != "playback-settings")
+                    anchor.text = (if (inPlayer) "音量增强 " else "音量增强  ·  ") +
+                        VolumeBoost.label(library.volumeBoost)
+                if (inPlayer) { updatePlaybackText(); showHud() }
+            },
+            onBack = if (inPlayer) ({ showPlaybackSettings(anchor) }) else null,
+        )
     }
 
     private fun showQualityPicker(anchor: TextView, inPlayer: Boolean) {
@@ -5608,6 +5689,7 @@ class MainActivity : Activity() {
         playbackStatus?.visibility = View.GONE
         playbackStatus = null
         playbackClock = null
+        playbackEpisodeBadge = null
         playbackNetworkSpeed = null
         networkSpeed.reset()
         player = null

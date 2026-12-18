@@ -166,6 +166,9 @@ class AccountController(private val activity: Activity, private val play: (Cloud
 
     internal fun recommendationCredentials() = credentials?.takeIf { profile != null }
 
+    /** 播放通道登录态：与官方 App 一致地把 sessionid 等 Cookie 随播放请求发送（未登录为 null）。 */
+    internal fun playbackCookie(): String? = credentials?.cookie?.takeIf { it.isNotBlank() }
+
     internal val recommendationLoading
         get() = !accountRestored || (credentials != null && profile == null && busy)
 

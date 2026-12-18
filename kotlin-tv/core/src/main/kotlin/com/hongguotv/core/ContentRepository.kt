@@ -193,6 +193,8 @@ constructor(
             .build(),
     private val clock: () -> Long = System::currentTimeMillis,
     private val playbackSession: PlaybackDeviceSession = PlaybackDeviceSession(),
+    /** 登录态 Cookie 提供者：播放/选集请求随官方 App 行为附带 sessionid 等（无登录返回 null）。 */
+    private val playbackCookie: () -> String? = { null },
     private val sleep: (Long) -> Unit = Thread::sleep,
 ) {
     // 签名时钟与应用时钟同源：测试可注入，重签后的 ts/_rticket 保持在同一时间基上。
@@ -303,7 +305,14 @@ constructor(
             "version_name" to "7.3.9.32",
         )
         val signed = identity.signer(clock, profile)
-            .signPlayback(base, profile + extra, body, now = clock())
+            .signPlayback(
+                base,
+                profile + extra,
+                body,
+                now = clock(),
+                // 签名 profile 是 73932，旧默认 UA 却是 PLAYER_UA(71532)；对齐消除矛盾。
+                userAgent = VendorConstants.ua("73932"),
+            )
         return signedRequest(signed.url, signed).apply {
             if (identity.cookie.isNotBlank()) header("Cookie", identity.cookie)
         }
@@ -911,11 +920,11 @@ constructor(
             "use_os_player" to "0", "video_platform" to "1024", "source" to "0",
             "from_video_id" to "",
         )
-        val request = if (mobileV5) MobilePlayback.videoTabRequest(id, identity.values, host, clock())
+        val request = if (mobileV5) MobilePlayback.videoTabRequest(id, identity.values, host, clock(), cookie = playbackCookie())
         else playbackRequest(
             "https://$host/reading/bookapi/video_tab/multi_video_model/v1/",
             identity, extra,
-        )
+        ).apply { playbackCookie()?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) } }
         val text = try {
             fetchPlaybackModel(request, transport, trace, PlaybackRequestTrace.Stage.GET)
         } catch (problem: IOException) {
@@ -1047,7 +1056,7 @@ constructor(
         val primaryTransport = if (!speculative && pinnedHost == null) reserveModelRouteTime(http) else http
         return try {
             MobilePlayback.ladder(id, profile.values, primaryTransport, MobilePlayback.signer, clock(),
-                host = pinnedHost, acceptable = acceptable)
+                host = pinnedHost, acceptable = acceptable, cookie = playbackCookie())
                 .let { ladder ->
                     profile.recordPlayablePrimaryModel()
                     if (preferredQuality == null || ladder.renditions.any { it.quality == preferredQuality && acceptable(it) }) ladder
@@ -1086,7 +1095,7 @@ constructor(
                     // this model, so try it before declaring every automatic route empty.
                     try {
                         return MobilePlayback.ladder(id, profile.values, http, MobilePlayback.signer, clock(),
-                            host = PlayRetryPlan.host(2), acceptable = acceptable)
+                            host = PlayRetryPlan.host(2), acceptable = acceptable, cookie = playbackCookie())
                     } catch (fallback: IOException) {
                         RequestScope.ensureActive()
                         if (fallback !is EmptyPlaybackResponseException) {
@@ -1137,6 +1146,7 @@ constructor(
             try {
                 MobilePlayback.ladder(
                     id, profile.values, http, MobilePlayback.signer, clock(), host = tabHost, acceptable = acceptable,
+                    cookie = playbackCookie(),
                 )
             } catch (alternate: IOException) {
                 RequestScope.ensureActive()
