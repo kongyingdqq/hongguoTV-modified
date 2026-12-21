@@ -326,7 +326,7 @@ internal class DiscoveryScreen(
             row.forEachIndexed { index, chip ->
                 chip.nextFocusLeftId = row.getOrNull(index - 1)?.id ?: chip.id
                 chip.nextFocusRightId =
-                    row.getOrNull(index + 1)?.id ?: if (rowIndex == 0) toggle.id else chip.id
+                    row.getOrNull(index + 1)?.id ?: if (rowIndex == 0) toggle.id else toggle.id
                 chip.nextFocusUpId =
                     rows
                         .getOrNull(rowIndex - 1)
