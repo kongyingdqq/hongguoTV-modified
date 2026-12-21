@@ -389,6 +389,14 @@ internal class DiscoveryScreen(
             cell.nextFocusUpId = cells.getOrNull(index - 4)?.id ?: cell.id
             cell.nextFocusDownId = cells.getOrNull(index + 4)?.id ?: cell.id
         }
+        val lastColumnIndex = ((options.size - 1) / 4) * 4 + 3
+        val lastRowColumnCount = options.size % 4
+        if (lastRowColumnCount > 0) {
+            for (col in 0 until lastRowColumnCount) {
+                val index = lastColumnIndex - (lastRowColumnCount - 1 - col)
+                cells[index].nextFocusLeftId = cells[index - 1].id
+            }
+        }
         panel.addView(ScrollView(context).apply { addView(grid) }, LayoutParams(-1, -2))
         val dialog = AlertDialog.Builder(context).setView(panel).create()
         filterDialog = dialog

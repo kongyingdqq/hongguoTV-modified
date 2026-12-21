@@ -304,13 +304,13 @@ internal class TvSearchPanel(
             key.nextFocusDownId = keys.getOrNull(i + 6)?.id ?: actions.first().id
         }
         actions.forEachIndexed { i, view ->
-            view.nextFocusLeftId = actions.getOrNull(i - 1)?.takeIf { i % 3 != 0 }?.id ?: view.id
+            view.nextFocusLeftId = actions.getOrNull(i - 1)?.takeIf { i % 3 != 0 }?.id ?: keys[30 + i % 3].id
             view.nextFocusRightId = if (i % 3 == 2) right else actions.getOrNull(i + 1)?.id ?: right
             view.nextFocusUpId = actions.getOrNull(i - 3)?.id ?: keys[30 + i % 3].id
-            view.nextFocusDownId = actions.getOrNull(i + 3)?.id ?: view.id
+            view.nextFocusDownId = actions.getOrNull(i + 3)?.id ?: recents.getOrNull(i)?.id ?: view.id
         }
         recents.forEachIndexed { i, view ->
-            view.nextFocusUpId = recents.getOrNull(i - 2)?.id ?: view.id
+            view.nextFocusUpId = recents.getOrNull(i - 2)?.id ?: keys[30 + i % 3].id
             view.nextFocusDownId = recents.getOrNull(i + 2)?.id ?: view.id
             view.nextFocusLeftId = if (i % 2 == 0) keys[lastKey].id else recents[i - 1].id
             view.nextFocusRightId = if (i % 2 == 0) recents.getOrNull(i + 1)?.id ?: view.id else view.id
