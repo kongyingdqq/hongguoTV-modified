@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "packageName": "com.hongguotv.nativeapp",
+  "versionCode": 59,
+  "versionName": "3.0",
+  "minSdk": 23,
+  "tag": "kotlin-v3.0",
+  "apk": {
+    "name": "红果TV3.0.apk",
+    "size": 3510657,
+    "sha256": "814493f5ee835ed1761da83a800e736ab31b1bee03883b522c23cad4581be4d6"
+  },
+  "platformApk": {
+    "name": "红果TV3.0-android6.apk",
+    "size": 3510657,
+    "sha256": "814493f5ee835ed1761da83a800e736ab31b1bee03883b522c23cad4581be4d6"
+  },
+  "notes": "红果TV 3.0 正式版。深度优化遥控器焦点导航，修复了找剧页筛选栏、搜索页键盘及筛选弹窗中的焦点死角，全面提升大屏交互流畅度。"
+}
